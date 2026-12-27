@@ -1,24 +1,24 @@
-import whisper
+"""Transcribe MP3 lectures (Hindi audio -> English text) with timestamps."""
 import json
 import os
 
-model=whisper.load_model("large-v2")
-audios=os.listdir("audios")
-for audio in audios:
-    if("_" in audio):
-       number=audio.split("_")[0]
-       title=audio.split("_")[1][:4]
-       print(number,title)
-    #    result = model.transcribe(audio = f"audios/sample.mp3",    
-       result = model.transcribe(audio = f"audios/{audio}", 
-                          language="hi",
-                          task="translate",word_timestamps=False )
-       
-       chunks=[]
-       for segment in result["segments"]:
-           chunks.append({"number":number,"title":title,"start":segment["start"],"end":segment["end"],"text":segment["text"]})
-           
-       chunks_with_metadata={"chunks":chunks,"text":result["text"]}
-       
-       with open(f"jsons/{audio}.json","w") as f:
-           json.dump(chunks_with_metadata,f)
+import whisper
+
+os.makedirs("jsons", exist_ok=True)
+model = whisper.load_model("large-v2")
+
+for audio in sorted(os.listdir("audios")):
+    if not audio.endswith(".mp3") or "_" not in audio:
+        continue
+    output = f"jsons/{audio}.json"
+    if os.path.exists(output):
+        print(f"Already transcribed: {audio}")
+        continue
+    number, title = audio[:-len(".mp3")].split("_", 1)
+    print(number, title)
+    result = model.transcribe(audio=f"audios/{audio}", language="hi",
+                              task="translate", word_timestamps=False)
+    chunks = [{"number": number, "title": title, "start": s["start"],
+               "end": s["end"], "text": s["text"]} for s in result["segments"]]
+    with open(output, "w", encoding="utf-8") as f:
+        json.dump({"chunks": chunks, "text": result["text"]}, f)
