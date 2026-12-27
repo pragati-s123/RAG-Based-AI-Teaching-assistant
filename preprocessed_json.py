@@ -1,39 +1,28 @@
-import requests
-import os
+"""Create embeddings for all chunks and save them."""
 import json
-import pandas as pd
-import numpy as np
+import os
+
 import joblib
-from sklearn.metrics.pairwise import cosine_similarity
-# this program helps us in creating embeddings.
-def create_embedding(text_list):
-    r=requests.post("http://localhost:11434/api/embed",json={"model":"bge-m3","input":text_list})
+import pandas as pd
 
-    embedding=r.json()["embeddings"]
-    return embedding
+from rag_utils import create_embedding
 
-jsons=os.listdir("newjsons") #list all the jsons
+BATCH = 32
+records = []
 
-my_dicts=[]
-chunk_id=0
-for json_file in jsons:
-    with open(f"newjsons/{json_file}") as f:
-        content=json.load(f)
-    print(f"Creating embeddings for {json_file}")
-    embeddings=create_embedding([c['text'] for c in content['chunks']])
-    for i,chunk in enumerate(content['chunks']):
-        chunk['chunk_id']=chunk_id
-        chunk['embedding']=embeddings[i]
-        chunk_id+=1
-        my_dicts.append(chunk)
-    # break
+for name in sorted(os.listdir("newjsons")):
+    if not name.endswith(".json"):
+        continue
+    with open(os.path.join("newjsons", name), encoding="utf-8") as f:
+        chunks = json.load(f)["chunks"]
+    print(f"Creating embeddings for {name}")
+    for i in range(0, len(chunks), BATCH):
+        batch = chunks[i:i + BATCH]
+        for chunk, vector in zip(batch, create_embedding([c["text"] for c in batch])):
+            records.append({**chunk, "chunk_id": len(records), "embedding": vector})
 
-# print(my_dicts)
+if not records:
+    raise SystemExit("No chunks found. Run merge_chunks.py first.")
 
-df=pd.DataFrame.from_records(my_dicts)
-# print(df)
-
-# save this dataframe
-joblib.dump(df,'embeddings.joblib')
-
-
+joblib.dump(pd.DataFrame(records), "embeddings.joblib")
+print(f"Saved {len(records)} chunks")
